@@ -15,7 +15,6 @@ const repos = document.getElementById("repos");
 const companyElement = document.getElementById("company");
 const blogElement = document.getElementById("blog");
 const twitterElement = document.getElementById("twitter");
-const companyContainer = document.getElementById("company-container");
 const blogContainer = document.getElementById("blog-container");
 const twitterContainer = document.getElementById("twitter-container");
 const reposContainer = document.getElementById("repos-container");
@@ -27,47 +26,55 @@ searchInput.addEventListener("keypress", (e) => {
 
 async function searchUser() {
   const username = searchInput.value.trim();
-
   if (!username) return alert("Please enter a username");
 
+  profileContainer.classList.add("hidden");
+  errorContainer.classList.add("hidden");
+
   try {
-    // reset the ui
-    profileContainer.classList.add("hidden");
-    errorContainer.classList.add("hidden");
-
-    // https://api.github.com/users/tanwarsimran
     const response = await fetch(`https://api.github.com/users/${username}`);
-    if (!response.ok) throw new Error("User not found");
+    const data = await response.json();
 
-    const userData = await response.json();
-    console.log("user data is here", userData);
+    if (response.status === 404) {
+      showError("User not found. Please try another username.");
+      return;
+    }
 
-    displayUserData(userData);
+    if (response.status === 403) {
+      showError("GitHub API rate limit exceeded. Try again later.");
+      return;
+    }
 
-    fetchRepositories(userData.repos_url);
-  } catch (error) {
-    showError();
+    displayUserData(data);
+    fetchRepositories(data.repos_url);
+
+  } catch {
+    showError("Something went wrong. Please try again.");
   }
 }
 
 async function fetchRepositories(reposUrl) {
-  reposContainer.innerHTML = '<div class="loading-repos">Loading repositories...</div>';
+  reposContainer.innerHTML =
+    '<div class="loading-repos">Loading repositories...</div>';
 
   try {
-    const response = await fetch(reposUrl + "?per_page=6");
+    const response = await fetch(reposUrl + "?per_page=6&sort=updated");
     const repos = await response.json();
+
+    if (!Array.isArray(repos) || repos.length === 0) {
+      reposContainer.innerHTML =
+        '<div class="no-repos">No repositories found</div>';
+      return;
+    }
+
     displayRepos(repos);
-  } catch (error) {
-    reposContainer.innerHTML = `<div class="no-repos">${error.message}</div>`;
+  } catch {
+    reposContainer.innerHTML =
+      '<div class="no-repos">Failed to load repositories</div>';
   }
 }
 
 function displayRepos(repos) {
-  if (repos.length === 0) {
-    reposContainer.innerHTML = '<div class="no-repos">No repositories found</div>';
-    return;
-  }
-
   reposContainer.innerHTML = "";
 
   repos.forEach((repo) => {
@@ -80,16 +87,17 @@ function displayRepos(repos) {
       <a href="${repo.html_url}" target="_blank" class="repo-name">
         <i class="fas fa-code-branch"></i> ${repo.name}
       </a>
-      <p class="repo-description">${repo.description || "No description available"}</p>
+      <p class="repo-description">
+        ${repo.description || "No description available"}
+      </p>
       <div class="repo-meta">
-        ${repo.language
-        ? `
-          <div class="repo-meta-item">
-            <i class="fas fa-circle"></i> ${repo.language}
-          </div>
-        `
-        : ""
-      }
+        ${
+          repo.language
+            ? `<div class="repo-meta-item">
+                 <i class="fas fa-circle"></i> ${repo.language}
+               </div>`
+            : ""
+        }
         <div class="repo-meta-item">
           <i class="fas fa-star"></i> ${repo.stargazers_count}
         </div>
@@ -120,34 +128,31 @@ function displayUserData(user) {
   following.textContent = user.following;
   repos.textContent = user.public_repos;
 
-  if (user.company) companyElement.textContent = user.company;
-  else companyElement.textContent = "Not specified";
+  companyElement.textContent = user.company || "Not specified";
 
   if (user.blog) {
     blogElement.textContent = user.blog;
-    blogElement.href = user.blog.startsWith("http") ? user.blog : `https://${user.blog}`;
+    blogElement.href = user.blog.startsWith("http")
+      ? user.blog
+      : `https://${user.blog}`;
+    blogContainer.style.display = "flex";
   } else {
-    blogElement.textContent = "No website";
-    blogElement.href = "#";
+    blogContainer.style.display = "none";
   }
-
-  blogContainer.style.display = "flex";
 
   if (user.twitter_username) {
     twitterElement.textContent = `@${user.twitter_username}`;
     twitterElement.href = `https://twitter.com/${user.twitter_username}`;
+    twitterContainer.style.display = "flex";
   } else {
-    twitterElement.textContent = "No Twitter";
-    twitterElement.href = "#";
+    twitterContainer.style.display = "none";
   }
 
-  twitterContainer.style.display = "flex";
-
-  // show the profile
   profileContainer.classList.remove("hidden");
 }
 
-function showError() {
+function showError(message) {
+  errorContainer.textContent = message;
   errorContainer.classList.remove("hidden");
   profileContainer.classList.add("hidden");
 }
@@ -160,5 +165,6 @@ function formatDate(dateString) {
   });
 }
 
+// Auto-load example user
 searchInput.value = "tanwarsimran";
 searchUser();
